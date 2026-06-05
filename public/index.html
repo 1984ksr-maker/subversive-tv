@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Subversive TV — Watch</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --red: #ff2d2d;
+      --red-glow: rgba(255, 45, 45, 0.4);
+      --green: #00ff88;
+      --amber: #ffaa00;
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --text: #e0e0e0;
+      --text-dim: #666;
+    }
+    body {
+      font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+      background: #000; color: var(--text);
+      height: 100vh; overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+
+    /* VIDEO PLAYER */
+    .player {
+      flex: 1; position: relative; display: flex;
+      align-items: center; justify-content: center; background: #000;
+    }
+    #videoPlayer {
+      width: 100%; height: 100%; object-fit: contain; background: #000;
+    }
+
+    /* OVERLAYS */
+    .overlay-container {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none; z-index: 5;
+    }
+    .overlay-channel-name {
+      position: absolute; top: 16px; left: 16px;
+      padding: 6px 14px; background: rgba(255,45,45,0.9); color: #fff;
+      font-size: 12px; font-weight: bold; letter-spacing: 3px; border-radius: 4px;
+      display: none;
+    }
+    .overlay-channel-name.active { display: block; }
+    .overlay-lower-third {
+      position: absolute; bottom: 80px; left: 0; right: 0;
+      display: none; animation: slideIn 0.5s;
+    }
+    .overlay-lower-third.active { display: block; }
+    @keyframes slideIn { from{transform:translateX(-100%);opacity:0} to{transform:translateX(0);opacity:1} }
+    .lower-third-inner {
+      margin: 0 20px; padding: 10px 16px;
+      background: linear-gradient(90deg, rgba(255,45,45,0.95) 0%, rgba(10,10,10,0.9) 100%);
+      border-left: 4px solid var(--red); border-radius: 0 4px 4px 0;
+    }
+    .lower-third-title { font-size: 14px; font-weight: bold; color: #fff; }
+    .lower-third-subtitle { font-size: 11px; color: rgba(255,255,255,0.7); margin-top: 2px; }
+    .overlay-ticker {
+      position: absolute; bottom: 50px; left: 0; right: 0;
+      background: rgba(10,10,10,0.9); padding: 6px 0; overflow: hidden; display: none;
+    }
+    .overlay-ticker.active { display: block; }
+    .ticker-text {
+      white-space: nowrap; font-size: 11px; color: var(--amber);
+      letter-spacing: 1px; animation: scroll 20s linear infinite;
+    }
+    @keyframes scroll { from{transform:translateX(100%)} to{transform:translateX(-100%)} }
+
+    /* OFFLINE SCREEN */
+    .offline-screen {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: var(--bg); z-index: 2;
+    }
+    .offline-screen.hidden { display: none; }
+    .offline-logo {
+      font-size: 28px; font-weight: bold; letter-spacing: 6px;
+      text-transform: uppercase; color: var(--red); margin-bottom: 8px;
+    }
+    .offline-tagline { font-size: 12px; color: var(--text-dim); letter-spacing: 2px; margin-bottom: 30px; }
+    .offline-status {
+      padding: 8px 20px; border: 1px solid #333; border-radius: 20px;
+      font-size: 10px; letter-spacing: 3px; color: var(--text-dim);
+    }
+    .offline-status.live { border-color: var(--red); color: var(--red); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+    .static-noise {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      opacity: 0.03; pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* CONTROLS BAR */
+    .controls-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; background: var(--surface); border-top: 1px solid #222;
+      z-index: 10;
+    }
+    .controls-left { display: flex; align-items: center; gap: 10px; }
+    .controls-left .badge {
+      padding: 3px 8px; border-radius: 4px; font-size: 9px;
+      font-weight: bold; letter-spacing: 2px; background: #333; color: #666;
+    }
+    .controls-left .badge.live { background: var(--red); color: #fff; }
+    .controls-left .channel { font-size: 12px; font-weight: bold; letter-spacing: 2px; }
+    .controls-right { display: flex; align-items: center; gap: 12px; }
+    .vol-control { display: flex; align-items: center; gap: 6px; }
+    .vol-control label { font-size: 9px; color: var(--text-dim); letter-spacing: 1px; }
+    .vol-control input[type="range"] {
+      width: 80px; -webkit-appearance: none; height: 3px;
+      background: #333; border-radius: 2px; outline: none;
+    }
+    .vol-control input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 12px; height: 12px;
+      border-radius: 50%; background: var(--red); cursor: pointer;
+    }
+    .viewer-count { font-size: 10px; color: var(--text-dim); }
+    .viewer-count span { color: var(--green); }
+    .fullscreen-btn {
+      background: none; border: 1px solid #333; border-radius: 4px;
+      color: var(--text-dim); padding: 4px 8px; font-size: 12px; cursor: pointer;
+    }
+    .fullscreen-btn:hover { border-color: var(--text); color: var(--text); }
+
+    @media (max-width: 480px) {
+      .controls-bar { padding: 8px 10px; }
+      .vol-control input { width: 50px; }
+      .offline-logo { font-size: 20px; letter-spacing: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="player">
+    <video id="videoPlayer" autoplay playsinline></video>
+    <div class="overlay-container">
+      <div class="overlay-channel-name" id="overlayName">SUBVERSIVE TV</div>
+      <div class="overlay-lower-third" id="overlayLower">
+        <div class="lower-third-inner">
+          <div class="lower-third-title" id="lowerTitle">Breaking News</div>
+          <div class="lower-third-subtitle" id="lowerSubtitle">Underground transmission</div>
+        </div>
+      </div>
+      <div class="overlay-ticker" id="overlayTicker">
+        <div class="ticker-text" id="tickerText"></div>
+      </div>
+    </div>
+    <div class="offline-screen" id="offlineScreen">
+      <div class="static-noise"></div>
+      <div class="offline-logo" id="offlineName">SUBVERSIVE TV</div>
+      <div class="offline-tagline" id="offlineTagline">Underground television</div>
+      <div class="offline-status" id="offlineStatus">CONNECTING</div>
+    </div>
+  </div>
+
+  <div class="controls-bar">
+    <div class="controls-left">
+      <div class="badge" id="badge">OFF AIR</div>
+      <div class="channel" id="channelLabel">SUBVERSIVE TV</div>
+    </div>
+    <div class="controls-right">
+      <div class="vol-control">
+        <label>VOL</label>
+        <input type="range" id="volume" min="0" max="1" step="0.05" value="0.8" oninput="updateVol()">
+      </div>
+      <div class="viewer-count">👁 <span id="viewerCount">0</span></div>
+      <button class="fullscreen-btn" onclick="goFullscreen()">⛶</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let mediaSource, sourceBuffer, queue = [];
+    let mimeType = 'video/webm;codecs=vp9,opus';
+    let isBuffering = false;
+
+    socket.on('connect', () => {
+      socket.emit('join-viewer');
+      document.getElementById('offlineStatus').textContent = 'WAITING FOR BROADCAST';
+      document.getElementById('offlineStatus').classList.remove('live');
+    });
+
+    socket.on('channel-info', (info) => {
+      document.getElementById('offlineName').textContent = info.name;
+      document.getElementById('offlineTagline').textContent = info.tagline;
+      document.getElementById('channelLabel').textContent = info.name;
+      document.getElementById('overlayName').textContent = info.name;
+      if (info.isLive) goLive();
+    });
+
+    socket.on('channel-live', (info) => {
+      document.getElementById('channelLabel').textContent = info.name;
+      document.getElementById('overlayName').textContent = info.name;
+      goLive();
+    });
+
+    socket.on('channel-offline', () => {
+      document.getElementById('offlineScreen').classList.remove('hidden');
+      document.getElementById('offlineStatus').textContent = 'OFF AIR';
+      document.getElementById('offlineStatus').classList.remove('live');
+      document.getElementById('badge').textContent = 'OFF AIR';
+      document.getElementById('badge').classList.remove('live');
+      cleanupMediaSource();
+    });
+
+    socket.on('viewer-count', (count) => {
+      document.getElementById('viewerCount').textContent = count;
+    });
+
+    socket.on('video-chunk', (data) => {
+      if (!mediaSource || mediaSource.readyState !== 'open') {
+        initMediaSource(data.mimeType || mimeType);
+      }
+      appendChunk(new Uint8Array(data.data));
+    });
+
+    socket.on('overlay-update', (overlays) => {
+      if (overlays.name) {
+        document.getElementById('overlayName').textContent = overlays.name.text;
+        document.getElementById('overlayName').classList.toggle('active', overlays.name.active);
+      }
+      if (overlays.lower) {
+        document.getElementById('lowerTitle').textContent = overlays.lower.title;
+        document.getElementById('lowerSubtitle').textContent = overlays.lower.subtitle;
+        document.getElementById('overlayLower').classList.toggle('active', overlays.lower.active);
+      }
+      if (overlays.ticker) {
+        document.getElementById('tickerText').textContent = overlays.ticker.text;
+        document.getElementById('overlayTicker').classList.toggle('active', overlays.ticker.active);
+      }
+    });
+
+    function goLive() {
+      document.getElementById('offlineScreen').classList.add('hidden');
+      document.getElementById('offlineStatus').textContent = 'ON AIR';
+      document.getElementById('offlineStatus').classList.add('live');
+      document.getElementById('badge').textContent = 'LIVE';
+      document.getElementById('badge').classList.add('live');
+    }
+
+    function initMediaSource(mime) {
+      cleanupMediaSource();
+      mimeType = mime;
+      const video = document.getElementById('videoPlayer');
+
+      mediaSource = new MediaSource();
+      video.src = URL.createObjectURL(mediaSource);
+
+      mediaSource.addEventListener('sourceopen', () => {
+        try {
+          sourceBuffer = mediaSource.addSourceBuffer(mimeType);
+          sourceBuffer.mode = 'sequence';
+          sourceBuffer.addEventListener('updateend', processQueue);
+        } catch (e) {
+          console.error('SourceBuffer error:', e);
+        }
+      });
+
+      video.volume = parseFloat(document.getElementById('volume').value);
+      video.play().catch(() => {
+        // Auto-play blocked — show tap to play
+        document.getElementById('offlineStatus').textContent = 'TAP TO WATCH';
+        document.getElementById('offlineScreen').classList.remove('hidden');
+        document.getElementById('offlineScreen').onclick = () => {
+          video.play();
+          document.getElementById('offlineScreen').classList.add('hidden');
+          document.getElementById('offlineScreen').onclick = null;
+        };
+      });
+    }
+
+    function appendChunk(data) {
+      if (!sourceBuffer) return;
+      queue.push(data);
+      processQueue();
+    }
+
+    function processQueue() {
+      if (!sourceBuffer || sourceBuffer.updating || queue.length === 0) return;
+
+      // Keep buffer small to prevent lag
+      try {
+        if (sourceBuffer.buffered.length > 0) {
+          const buffered = sourceBuffer.buffered.end(0) - sourceBuffer.buffered.start(0);
+          if (buffered > 10) {
+            sourceBuffer.remove(0, sourceBuffer.buffered.end(0) - 3);
+            return;
+          }
+        }
+      } catch (e) {}
+
+      try {
+        sourceBuffer.appendBuffer(queue.shift());
+      } catch (e) {
+        console.error('Append error:', e);
+        // Reset on error
+        queue = [];
+      }
+    }
+
+    function cleanupMediaSource() {
+      queue = [];
+      if (sourceBuffer) {
+        try { mediaSource.removeSourceBuffer(sourceBuffer); } catch(e) {}
+        sourceBuffer = null;
+      }
+      if (mediaSource) {
+        try { mediaSource.endOfStream(); } catch(e) {}
+        mediaSource = null;
+      }
+    }
+
+    function updateVol() {
+      const vol = parseFloat(document.getElementById('volume').value);
+      document.getElementById('videoPlayer').volume = vol;
+    }
+
+    function goFullscreen() {
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    }
+  </script>
+</body>
+</html>

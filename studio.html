@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Subversive TV — Studio</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --red: #ff2d2d;
+      --red-glow: rgba(255, 45, 45, 0.4);
+      --green: #00ff88;
+      --amber: #ffaa00;
+      --blue: #4488ff;
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --surface2: #1e1e1e;
+      --text: #e0e0e0;
+      --text-dim: #666;
+    }
+    body {
+      font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+    }
+    .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+
+    /* HEADER */
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; border-bottom: 1px solid #222; background: var(--surface);
+    }
+    .station-id { display: flex; align-items: center; gap: 10px; }
+    .station-id h1 { font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: var(--red); }
+    .on-air-badge {
+      padding: 3px 10px; border-radius: 4px; font-size: 9px; font-weight: bold;
+      letter-spacing: 2px; background: #333; color: #666; transition: all 0.3s;
+    }
+    .on-air-badge.live { background: var(--red); color: #fff; box-shadow: 0 0 20px var(--red-glow); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+    .header-stats { display: flex; gap: 16px; font-size: 11px; color: var(--text-dim); }
+    .header-stats .count { color: var(--green); font-weight: bold; }
+
+    /* MAIN */
+    .main { display: grid; grid-template-columns: 1fr 280px; overflow: hidden; }
+
+    /* PREVIEW */
+    .preview-area { display: flex; flex-direction: column; background: #000; position: relative; }
+    .video-container {
+      flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+      overflow: hidden; background: #000;
+    }
+    #previewVideo { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    #pipVideo {
+      position: absolute; bottom: 16px; right: 16px; width: 200px; height: 150px;
+      border: 2px solid #333; border-radius: 8px; object-fit: cover; background: #000;
+      display: none; z-index: 10; cursor: move;
+    }
+    #pipVideo.active { display: block; }
+
+    /* OVERLAYS ON PREVIEW */
+    .overlay-container {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none; z-index: 5;
+    }
+    .overlay-channel-name {
+      position: absolute; top: 16px; left: 16px;
+      padding: 6px 14px; background: rgba(255,45,45,0.9); color: #fff;
+      font-size: 12px; font-weight: bold; letter-spacing: 3px; border-radius: 4px;
+      display: none;
+    }
+    .overlay-channel-name.active { display: block; }
+    .overlay-lower-third {
+      position: absolute; bottom: 40px; left: 0; right: 0;
+      display: none; animation: slideIn 0.5s;
+    }
+    .overlay-lower-third.active { display: block; }
+    @keyframes slideIn { from{transform:translateX(-100%);opacity:0} to{transform:translateX(0);opacity:1} }
+    .lower-third-inner {
+      margin: 0 20px; padding: 10px 16px;
+      background: linear-gradient(90deg, rgba(255,45,45,0.95) 0%, rgba(10,10,10,0.9) 100%);
+      border-left: 4px solid var(--red); border-radius: 0 4px 4px 0;
+    }
+    .lower-third-title { font-size: 14px; font-weight: bold; color: #fff; }
+    .lower-third-subtitle { font-size: 11px; color: rgba(255,255,255,0.7); margin-top: 2px; }
+    .overlay-ticker {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: rgba(10,10,10,0.9); padding: 6px 0;
+      overflow: hidden; display: none;
+    }
+    .overlay-ticker.active { display: block; }
+    .ticker-text {
+      white-space: nowrap; font-size: 11px; color: var(--amber);
+      letter-spacing: 1px; animation: scroll 20s linear infinite;
+    }
+    @keyframes scroll { from{transform:translateX(100%)} to{transform:translateX(-100%)} }
+
+    /* SOURCE BUTTONS */
+    .source-bar {
+      display: flex; gap: 6px; padding: 10px 12px;
+      background: var(--surface); border-top: 1px solid #222;
+    }
+    .source-btn {
+      flex: 1; padding: 10px; border: 1px solid #333; border-radius: 6px;
+      background: var(--surface2); color: var(--text-dim); font-family: inherit;
+      font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.2s; text-align: center;
+    }
+    .source-btn:hover { border-color: var(--text-dim); }
+    .source-btn.active { border-color: var(--red); color: var(--red); background: rgba(255,45,45,0.1); }
+    .source-btn.live-btn { border-color: #333; color: var(--text-dim); font-weight: bold; font-size: 11px; }
+    .source-btn.live-btn.live { background: var(--red); color: #fff; border-color: var(--red); box-shadow: 0 0 20px var(--red-glow); }
+
+    /* SIDEBAR */
+    .sidebar {
+      background: var(--surface); border-left: 1px solid #222;
+      display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .sidebar-section { padding: 14px; border-bottom: 1px solid #222; }
+    .sidebar-section h2 {
+      font-size: 9px; letter-spacing: 3px; text-transform: uppercase;
+      color: var(--text-dim); margin-bottom: 10px;
+    }
+    .control-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .control-row label { font-size: 9px; letter-spacing: 1px; color: var(--text-dim); min-width: 55px; text-transform: uppercase; }
+    .control-row .value { font-size: 10px; color: var(--amber); min-width: 35px; text-align: right; }
+    .control-row input[type="text"], .control-row textarea {
+      flex: 1; background: var(--bg); border: 1px solid #333; border-radius: 4px;
+      padding: 8px 10px; font-family: inherit; font-size: 11px; color: var(--text); outline: none;
+    }
+    .control-row input:focus, .control-row textarea:focus { border-color: var(--red); }
+    textarea { resize: none; height: 50px; }
+    input[type="range"] {
+      flex: 1; -webkit-appearance: none; height: 4px; background: #333;
+      border-radius: 2px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--red); cursor: pointer;
+    }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .toggle-row label { font-size: 10px; color: var(--text-dim); letter-spacing: 1px; }
+    .toggle {
+      width: 36px; height: 20px; border-radius: 10px; background: #333;
+      position: relative; cursor: pointer; transition: background 0.2s;
+    }
+    .toggle.on { background: var(--red); }
+    .toggle::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 16px; height: 16px; border-radius: 50%; background: #fff;
+      transition: transform 0.2s;
+    }
+    .toggle.on::after { transform: translateX(16px); }
+    .overlay-preview {
+      width: 100%; aspect-ratio: 16/9; background: #000; border: 1px solid #222;
+      border-radius: 4px; margin-bottom: 8px; position: relative; overflow: hidden;
+    }
+    .color-options { display: flex; gap: 4px; flex-wrap: wrap; }
+    .color-opt {
+      width: 24px; height: 24px; border-radius: 4px; border: 2px solid transparent;
+      cursor: pointer; transition: border-color 0.2s;
+    }
+    .color-opt.active { border-color: #fff; }
+    .btn {
+      width: 100%; padding: 10px; border: 1px solid #333; border-radius: 4px;
+      background: var(--surface2); color: var(--text); font-family: inherit;
+      font-size: 11px; cursor: pointer; transition: all 0.2s; letter-spacing: 1px;
+      text-align: center; margin-top: 6px;
+    }
+    .btn:hover { border-color: var(--text-dim); }
+
+    /* FOOTER */
+    .footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 16px; border-top: 1px solid #222; background: var(--surface);
+      font-size: 10px; color: var(--text-dim);
+    }
+    .footer .status { display: flex; align-items: center; gap: 8px; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #333; }
+    .status-dot.connected { background: var(--green); }
+    .status-dot.live { background: var(--red); animation: pulse 2s infinite; }
+
+    /* MOBILE */
+    @media (max-width: 768px) {
+      .main { grid-template-columns: 1fr; }
+      .sidebar { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 100; }
+      .sidebar.mobile-open { display: flex; }
+      .mobile-toggle-sidebar {
+        display: block; position: fixed; bottom: 70px; right: 12px; z-index: 50;
+        width: 44px; height: 44px; border-radius: 50%; background: var(--red);
+        border: none; color: #fff; font-size: 18px; cursor: pointer;
+        box-shadow: 0 0 20px var(--red-glow);
+      }
+      .source-btn { padding: 12px 6px; font-size: 9px; }
+      #pipVideo { width: 120px; height: 90px; }
+    }
+    @media (min-width: 769px) {
+      .mobile-toggle-sidebar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="station-id">
+        <h1 id="channelName">SUBVERSIVE TV</h1>
+        <div class="on-air-badge" id="onAirBadge">OFF AIR</div>
+      </div>
+      <div class="header-stats">
+        <span>VIEWERS <span class="count" id="viewerCount">0</span></span>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="preview-area">
+        <div class="video-container">
+          <video id="previewVideo" autoplay muted playsinline></video>
+          <video id="pipVideo" autoplay muted playsinline></video>
+          <div class="overlay-container">
+            <div class="overlay-channel-name" id="overlayName">SUBVERSIVE TV</div>
+            <div class="overlay-lower-third" id="overlayLower">
+              <div class="lower-third-inner">
+                <div class="lower-third-title" id="lowerTitle">Breaking News</div>
+                <div class="lower-third-subtitle" id="lowerSubtitle">Underground transmission in progress</div>
+              </div>
+            </div>
+            <div class="overlay-ticker" id="overlayTicker">
+              <div class="ticker-text" id="tickerText">SUBVERSIVE TV — Broadcasting from the underground — Stay tuned for more transmissions</div>
+            </div>
+          </div>
+        </div>
+        <div class="source-bar">
+          <button class="source-btn active" id="btnCamera" onclick="switchSource('camera')">📷 Camera</button>
+          <button class="source-btn" id="btnScreen" onclick="switchSource('screen')">🖥️ Screen</button>
+          <button class="source-btn" id="btnPip" onclick="switchSource('pip')">📷+🖥️ PiP</button>
+          <button class="source-btn" id="btnFlip" onclick="flipCamera()">🔄 Flip</button>
+          <button class="source-btn live-btn" id="goLiveBtn" onclick="toggleLive()">GO LIVE</button>
+        </div>
+      </div>
+
+      <div class="sidebar" id="sidebar">
+        <div class="sidebar-section">
+          <h2>Channel</h2>
+          <div class="control-row">
+            <input type="text" id="inputChannelName" value="SUBVERSIVE TV" placeholder="Channel name" onchange="updateChannel()">
+          </div>
+          <div class="control-row">
+            <input type="text" id="inputTagline" value="Underground television" placeholder="Tagline" onchange="updateChannel()">
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h2>Video Quality</h2>
+          <div class="control-row">
+            <label>Quality</label>
+            <select id="videoQuality" style="flex:1;background:var(--bg);border:1px solid #333;border-radius:4px;padding:6px;font-family:inherit;font-size:10px;color:var(--text);outline:none">
+              <option value="360">360p (fast)</option>
+              <option value="480">480p (balanced)</option>
+              <option value="720" selected>720p (HD)</option>
+              <option value="1080">1080p (Full HD)</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>FPS</label>
+            <select id="videoFps" style="flex:1;background:var(--bg);border:1px solid #333;border-radius:4px;padding:6px;font-family:inherit;font-size:10px;color:var(--text);outline:none">
+              <option value="15">15 fps</option>
+              <option value="24">24 fps</option>
+              <option value="30" selected>30 fps</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h2>Overlays</h2>
+          <div class="toggle-row">
+            <label>Channel Name</label>
+            <div class="toggle" id="toggleName" onclick="toggleOverlay('name')"></div>
+          </div>
+          <div class="toggle-row">
+            <label>Lower Third</label>
+            <div class="toggle" id="toggleLower" onclick="toggleOverlay('lower')"></div>
+          </div>
+          <div class="control-row" style="flex-direction:column;align-items:stretch">
+            <input type="text" id="lowerTitleInput" placeholder="Title" value="Breaking News" oninput="updateLowerThird()">
+            <input type="text" id="lowerSubInput" placeholder="Subtitle" value="Underground transmission in progress" style="margin-top:4px" oninput="updateLowerThird()">
+          </div>
+          <div class="toggle-row">
+            <label>News Ticker</label>
+            <div class="toggle" id="toggleTicker" onclick="toggleOverlay('ticker')"></div>
+          </div>
+          <div class="control-row">
+            <input type="text" id="tickerInput" placeholder="Ticker text..." value="SUBVERSIVE TV — Broadcasting from the underground" oninput="updateTicker()">
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h2>Audio</h2>
+          <div class="control-row">
+            <label>Mic Vol</label>
+            <input type="range" id="micVolume" min="0" max="3" step="0.1" value="1" oninput="updateMicVol()">
+            <span class="value" id="micVolVal">100%</span>
+          </div>
+          <div class="toggle-row">
+            <label>Mute Mic</label>
+            <div class="toggle" id="toggleMute" onclick="toggleMute()"></div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h2>Broadcast Link</h2>
+          <div class="control-row">
+            <input type="text" id="broadcastLink" readonly placeholder="Start server..." style="color:var(--green)">
+          </div>
+          <button class="btn" onclick="copyLink()">COPY LINK</button>
+        </div>
+
+        <button class="btn" style="margin:14px;background:var(--bg)" onclick="closeSidebar()">CLOSE</button>
+      </div>
+    </div>
+
+    <button class="mobile-toggle-sidebar" onclick="openSidebar()">⚙</button>
+
+    <div class="footer">
+      <div class="status">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">Connecting...</span>
+      </div>
+      <div id="serverInfo">—</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script>
+    const SERVER = window.location.origin;
+    const socket = io(SERVER);
+
+    let isLive = false;
+    let currentSource = 'camera';
+    let cameraStream = null;
+    let screenStream = null;
+    let mediaRecorder = null;
+    let useFrontCamera = true;
+    let audioContext, gainNode, audioDestination;
+
+    // Socket events
+    socket.on('connect', () => {
+      socket.emit('join-broadcaster');
+      document.getElementById('statusDot').classList.add('connected');
+      document.getElementById('statusText').textContent = 'Connected';
+    });
+
+    socket.on('disconnect', () => {
+      document.getElementById('statusDot').classList.remove('connected', 'live');
+      document.getElementById('statusText').textContent = 'Disconnected';
+    });
+
+    socket.on('viewer-count', (count) => {
+      document.getElementById('viewerCount').textContent = count;
+    });
+
+    // CAMERA
+    async function startCamera() {
+      try {
+        if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+        const quality = parseInt(document.getElementById('videoQuality').value);
+        const fps = parseInt(document.getElementById('videoFps').value);
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: useFrontCamera ? 'user' : 'environment',
+            width: { ideal: quality * 16 / 9 },
+            height: { ideal: quality },
+            frameRate: { ideal: fps }
+          },
+          audio: true
+        });
+        return cameraStream;
+      } catch (e) {
+        console.error('Camera error:', e);
+        document.getElementById('statusText').textContent = 'Camera access denied';
+        return null;
+      }
+    }
+
+    // SCREEN SHARE
+    async function startScreen() {
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'always' },
+          audio: true
+        });
+        screenStream.getVideoTracks()[0].onended = () => {
+          if (currentSource === 'screen') switchSource('camera');
+        };
+        return screenStream;
+      } catch (e) {
+        console.error('Screen share error:', e);
+        return null;
+      }
+    }
+
+    // SWITCH SOURCE
+    async function switchSource(mode) {
+      currentSource = mode;
+      document.querySelectorAll('.source-btn:not(.live-btn)').forEach(b => b.classList.remove('active'));
+
+      const preview = document.getElementById('previewVideo');
+      const pip = document.getElementById('pipVideo');
+
+      if (mode === 'camera') {
+        document.getElementById('btnCamera').classList.add('active');
+        const stream = await startCamera();
+        if (stream) preview.srcObject = stream;
+        pip.classList.remove('active');
+      } else if (mode === 'screen') {
+        document.getElementById('btnScreen').classList.add('active');
+        const stream = await startScreen();
+        if (stream) preview.srcObject = stream;
+        pip.classList.remove('active');
+      } else if (mode === 'pip') {
+        document.getElementById('btnPip').classList.add('active');
+        const screen = await startScreen();
+        if (!cameraStream) await startCamera();
+        if (screen) preview.srcObject = screen;
+        if (cameraStream) {
+          pip.srcObject = cameraStream;
+          pip.classList.add('active');
+        }
+      }
+
+      if (isLive) restartBroadcast();
+      socket.emit('switch-source', mode);
+    }
+
+    async function flipCamera() {
+      useFrontCamera = !useFrontCamera;
+      if (currentSource === 'camera' || currentSource === 'pip') {
+        const stream = await startCamera();
+        if (currentSource === 'camera') {
+          document.getElementById('previewVideo').srcObject = stream;
+        } else {
+          document.getElementById('pipVideo').srcObject = stream;
+        }
+        if (isLive) restartBroadcast();
+      }
+    }
+
+    // GO LIVE
+    async function toggleLive() {
+      const btn = document.getElementById('goLiveBtn');
+      const badge = document.getElementById('onAirBadge');
+      const dot = document.getElementById('statusDot');
+
+      if (!isLive) {
+        if (!cameraStream && !screenStream) {
+          await switchSource('camera');
+        }
+        startBroadcast();
+        isLive = true;
+        btn.textContent = 'ON AIR';
+        btn.classList.add('live');
+        badge.textContent = 'ON AIR';
+        badge.classList.add('live');
+        dot.classList.add('live');
+        socket.emit('go-live', {
+          name: document.getElementById('inputChannelName').value,
+          tagline: document.getElementById('inputTagline').value,
+          mode: currentSource
+        });
+      } else {
+        stopBroadcast();
+        isLive = false;
+        btn.textContent = 'GO LIVE';
+        btn.classList.remove('live');
+        badge.textContent = 'OFF AIR';
+        badge.classList.remove('live');
+        dot.classList.remove('live');
+        socket.emit('go-offline');
+      }
+    }
+
+    function startBroadcast() {
+      const preview = document.getElementById('previewVideo');
+      const stream = preview.srcObject;
+      if (!stream) return;
+
+      // Combine video + audio
+      let combinedStream;
+      if (currentSource === 'pip' && cameraStream && screenStream) {
+        // For PiP, use screen video + camera audio
+        const videoTrack = screenStream.getVideoTracks()[0];
+        const audioTrack = cameraStream.getAudioTracks()[0];
+        combinedStream = new MediaStream([videoTrack, audioTrack].filter(Boolean));
+      } else {
+        combinedStream = stream;
+      }
+
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+          ? 'video/webm;codecs=vp8,opus'
+          : 'video/webm';
+
+      try {
+        mediaRecorder = new MediaRecorder(combinedStream, {
+          mimeType,
+          videoBitsPerSecond: getVideoBitrate()
+        });
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0 && isLive) {
+            e.data.arrayBuffer().then(buf => {
+              socket.emit('video-chunk', { data: buf, mimeType });
+            });
+          }
+        };
+
+        mediaRecorder.start(500); // Send chunks every 500ms
+      } catch (e) {
+        console.error('MediaRecorder error:', e);
+      }
+    }
+
+    function stopBroadcast() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        try { mediaRecorder.stop(); } catch(e) {}
+      }
+      mediaRecorder = null;
+    }
+
+    function restartBroadcast() {
+      if (isLive) {
+        stopBroadcast();
+        setTimeout(startBroadcast, 300);
+      }
+    }
+
+    function getVideoBitrate() {
+      const q = parseInt(document.getElementById('videoQuality').value);
+      if (q <= 360) return 500000;
+      if (q <= 480) return 1000000;
+      if (q <= 720) return 2500000;
+      return 5000000;
+    }
+
+    // OVERLAYS
+    function toggleOverlay(type) {
+      const toggle = document.getElementById('toggle' + type.charAt(0).toUpperCase() + type.slice(1));
+      toggle.classList.toggle('on');
+      const isOn = toggle.classList.contains('on');
+
+      if (type === 'name') document.getElementById('overlayName').classList.toggle('active', isOn);
+      if (type === 'lower') document.getElementById('overlayLower').classList.toggle('active', isOn);
+      if (type === 'ticker') document.getElementById('overlayTicker').classList.toggle('active', isOn);
+
+      sendOverlays();
+    }
+
+    function updateLowerThird() {
+      document.getElementById('lowerTitle').textContent = document.getElementById('lowerTitleInput').value;
+      document.getElementById('lowerSubtitle').textContent = document.getElementById('lowerSubInput').value;
+      sendOverlays();
+    }
+
+    function updateTicker() {
+      document.getElementById('tickerText').textContent = document.getElementById('tickerInput').value;
+      sendOverlays();
+    }
+
+    function sendOverlays() {
+      socket.emit('overlay-update', {
+        name: { active: document.getElementById('toggleName').classList.contains('on'), text: document.getElementById('inputChannelName').value },
+        lower: { active: document.getElementById('toggleLower').classList.contains('on'), title: document.getElementById('lowerTitleInput').value, subtitle: document.getElementById('lowerSubInput').value },
+        ticker: { active: document.getElementById('toggleTicker').classList.contains('on'), text: document.getElementById('tickerInput').value }
+      });
+    }
+
+    // AUDIO
+    function updateMicVol() {
+      const val = parseFloat(document.getElementById('micVolume').value);
+      document.getElementById('micVolVal').textContent = Math.round(val * 100) + '%';
+      if (cameraStream) {
+        cameraStream.getAudioTracks().forEach(t => { t.enabled = true; });
+      }
+    }
+
+    function toggleMute() {
+      const toggle = document.getElementById('toggleMute');
+      toggle.classList.toggle('on');
+      const muted = toggle.classList.contains('on');
+      if (cameraStream) {
+        cameraStream.getAudioTracks().forEach(t => { t.enabled = !muted; });
+      }
+    }
+
+    // CHANNEL
+    function updateChannel() {
+      const name = document.getElementById('inputChannelName').value;
+      document.getElementById('channelName').textContent = name;
+      document.getElementById('overlayName').textContent = name;
+      socket.emit('update-channel', {
+        name, tagline: document.getElementById('inputTagline').value
+      });
+    }
+
+    // LINK
+    function copyLink() {
+      const input = document.getElementById('broadcastLink');
+      input.select();
+      document.execCommand('copy');
+      const btn = input.closest('.sidebar-section').querySelector('.btn');
+      btn.textContent = 'COPIED!';
+      setTimeout(() => btn.textContent = 'COPY LINK', 2000);
+    }
+
+    // MOBILE SIDEBAR
+    function openSidebar() { document.getElementById('sidebar').classList.add('mobile-open'); }
+    function closeSidebar() { document.getElementById('sidebar').classList.remove('mobile-open'); }
+
+    // Set broadcast link
+    document.getElementById('broadcastLink').value = window.location.origin;
+    document.getElementById('serverInfo').textContent = window.location.origin;
+
+    // Auto-start camera preview
+    switchSource('camera');
+  </script>
+</body>
+</html>

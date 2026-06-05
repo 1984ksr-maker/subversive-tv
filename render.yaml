@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: subversive-tv
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+    healthCheckPath: /health
